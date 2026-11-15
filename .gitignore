@@ -1,0 +1,62 @@
+## Visual Studio / .NET
+
+# Ustawienia użytkownika
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.vs/
+
+# Wyniki kompilacji
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# Pakiety NuGet
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Publikowanie
+*.pubxml
+*.publishproj
+PublishScripts/
+publish/
+
+# Testy i pokrycie kodu
+[Tt]est[Rr]esult*/
+*.coverage
+*.coveragexml
+TestResults/
+
+# Pliki tymczasowe i cache
+*.tmp
+*.log
+*.cache
+*.bak
+*~
+_ReSharper*/
+*.DotSettings.user
+.idea/
+.vscode/
+
+# Lokalne bazy danych
+*.mdf
+*.ldf
+*.ndf
+
+# System
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
