@@ -1,7 +1,9 @@
 using InfoInfo.Data;
+using InfoInfo.Extensions;
 using InfoInfo.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,6 +18,8 @@ builder.Services.AddDefaultIdentity<AppUser>(options => options.SignIn.RequireCo
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
+await app.SeedData();
+
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
