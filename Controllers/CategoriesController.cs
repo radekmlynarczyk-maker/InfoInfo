@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using InfoInfo.Models;
 using InfoInfo.Data;
+using Microsoft.AspNetCore.Authorization;
 
+[Authorize(Roles = "admin, author")]
 public class CategoriesController : Controller
 {
     private readonly ApplicationDbContext _context;
@@ -16,7 +18,9 @@ public class CategoriesController : Controller
     // GET: CATEGORIES
     public async Task<IActionResult> Index()    
     {
-        return View(await _context.Categories.ToListAsync());
+        return View(await _context.Categories
+            .AsNoTracking()
+            .ToListAsync());
     }
 
     // GET: CATEGORIES/Details/5
@@ -38,6 +42,7 @@ public class CategoriesController : Controller
     }
 
     // GET: CATEGORIES/Create
+    [Authorize(Roles = "admin")]
     public IActionResult Create()
     {
         return View();
