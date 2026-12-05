@@ -32,6 +32,7 @@ public class CategoriesController : Controller
         }
 
         var category = await _context.Categories
+            .AsNoTracking()
             .FirstOrDefaultAsync(m => m.CategoryId == id);
         if (category == null)
         {
@@ -51,6 +52,7 @@ public class CategoriesController : Controller
     // POST: CATEGORIES/Create
     // To protect from overposting attacks, enable the specific properties you want to bind to.
     // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
+    [Authorize(Roles = "admin")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create([Bind("Name,Description,Icon,Active,Display")] Category category)
@@ -76,6 +78,7 @@ public class CategoriesController : Controller
     }
 
     // GET: CATEGORIES/Edit/5
+    [Authorize(Roles = "admin")]
     public async Task<IActionResult> Edit(int? id)
     {
         if (id == null)
@@ -94,6 +97,7 @@ public class CategoriesController : Controller
     // POST: CATEGORIES/Edit/5
     // To protect from overposting attacks, enable the specific properties you want to bind to.
     // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
+    [Authorize(Roles = "admin")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(int? id, [Bind("CategoryId,Name,Description,Icon,Active,Display")] Category category)
@@ -140,6 +144,7 @@ public class CategoriesController : Controller
     }
 
     // GET: CATEGORIES/Delete/5
+    [Authorize(Roles = "admin")]
     public async Task<IActionResult> Delete(int? id)
     {
         if (id == null)
@@ -148,6 +153,7 @@ public class CategoriesController : Controller
         }
 
         var category = await _context.Categories
+            .AsNoTracking()
             .FirstOrDefaultAsync(m => m.CategoryId == id);
         if (category == null)
         {
@@ -158,18 +164,29 @@ public class CategoriesController : Controller
     }
 
     // POST: CATEGORIES/Delete/5
+    [Authorize(Roles = "admin")]
     [HttpPost, ActionName("Delete")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteConfirmed(int? id)
     {
         var category = await _context.Categories.FindAsync(id);
-        if (category != null)
+        if (category == null)
         {
-            _context.Categories.Remove(category);
+            return NotFound();
         }
 
-        await _context.SaveChangesAsync();
-        return RedirectToAction(nameof(Index));
+        try
+        {
+            _context.Categories.Remove(category);
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+        catch (DbUpdateException)
+        {
+            ModelState.AddModelError(string.Empty,
+                "Nie można usunąć kategorii, ponieważ są do niej przypisane teksty.");
+            return View("Delete", category);
+        }
     }
 
     private async Task<bool> CategoryExistsAsync(int id)
