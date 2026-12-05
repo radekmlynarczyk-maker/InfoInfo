@@ -45,7 +45,7 @@ public class CategoriesController : Controller
     [Authorize(Roles = "admin")]
     public IActionResult Create()
     {
-        return View();
+        return View(new Category());
     }
 
     // POST: CATEGORIES/Create
@@ -55,13 +55,24 @@ public class CategoriesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create([Bind("Name,Description,Icon,Active,Display")] Category category)
     {
-        if (ModelState.IsValid)
+        if (!ModelState.IsValid)
         {
-            _context.Add(category);
-            await _context.SaveChangesAsync();
-            return RedirectToAction(nameof(Index));
+            return View(category);
         }
-        return View(category);
+
+        category.Name = category.Name.Trim();
+
+        if (await CategoryNameExistsAsync(category.Name))
+        {
+            ModelState.AddModelError(
+                nameof(Category.Name),
+                "Kategoria o takiej nazwie już istnieje.");
+            return View(category);
+        }
+
+        _context.Add(category);
+        await _context.SaveChangesAsync();
+        return RedirectToAction(nameof(Index));
     }
 
     // GET: CATEGORIES/Edit/5
@@ -92,27 +103,40 @@ public class CategoriesController : Controller
             return NotFound();
         }
 
-        if (ModelState.IsValid)
+        if (!ModelState.IsValid)
         {
-            try
-            {
-                _context.Update(category);
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!CategoryExists(category.CategoryId))
-                {
-                    return NotFound();
-                }
-                else
-                {
-                    throw;
-                }
-            }
-            return RedirectToAction(nameof(Index));
+            return View(category);
         }
-        return View(category);
+
+        category.Name = category.Name.Trim();
+
+        if (await CategoryNameExistsAsync(
+            category.Name,
+            category.CategoryId))
+        {
+            ModelState.AddModelError(
+                nameof(Category.Name),
+                "Kategoria o takiej nazwie już istnieje.");
+            return View(category);
+        }
+
+        try
+        {
+            _context.Update(category);
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            if (!await CategoryExistsAsync(category.CategoryId))
+            {
+                return NotFound();
+            }
+            else
+            {
+                throw;
+            }
+        }
+        return RedirectToAction(nameof(Index));
     }
 
     // GET: CATEGORIES/Delete/5
@@ -148,8 +172,16 @@ public class CategoriesController : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    private bool CategoryExists(int? id)
+    private async Task<bool> CategoryExistsAsync(int id)
     {
-        return _context.Categories.Any(e => e.CategoryId == id);
+        return await _context.Categories.AnyAsync(c => c.CategoryId == id);
+    }
+
+    private async Task<bool> CategoryNameExistsAsync(
+        string name,
+        int? excludedId = null)
+    {
+        return await _context.Categories.AnyAsync(c => c.Name == name &&
+            (!excludedId.HasValue || c.CategoryId != excludedId.Value));
     }
 }
