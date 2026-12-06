@@ -1,9 +1,10 @@
 
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using InfoInfo.Models;
 using InfoInfo.Data;
-using InfoInfo.Models.ViewModels;
 
 public class TextsController : Controller
 {
@@ -15,67 +16,51 @@ public class TextsController : Controller
     }
 
     // GET: TEXTS
-    public async Task<IActionResult> Index(int PageNumber = 1)
+    public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        // numer strony mniejszy niż 1 (np. ?PageNumber=0) dałby ujemne Skip
-        if (PageNumber < 1)
-        {
-            PageNumber = 1;
-        }
-
-        TextIndexViewModel textIndexViewModel = new()
-        {
-            TextList = new()
-        };
-
-        textIndexViewModel.TextList.TextCount = _context.Texts
-            .Where(t => t.Active == true)
-            .Count();
-
-        textIndexViewModel.TextList.PageNumber = PageNumber;
-
-        textIndexViewModel.Texts = await _context.Texts
+        var texts = await PublicTexts()
             .Include(t => t.Category)
             .Include(t => t.Author)
-            .Where(t => t.Active == true)
             .OrderByDescending(t => t.AddedDate)
-            .Skip((PageNumber - 1) * textIndexViewModel.TextList.PageSize)
-            .Take(textIndexViewModel.TextList.PageSize)
-            .ToListAsync();
+            .ThenByDescending(t => t.TextId)
+            .ToListAsync(cancellationToken);
 
-        return View(textIndexViewModel);
+        return View(texts);
     }
 
     // GET: TEXTS/List
-    public async Task<IActionResult> List()
+    public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
-        var applicationDbContext = _context.Texts
+        var texts = await PublicTexts()
             .Include(t => t.Category)
-            .Include(t => t.Author);
-        return View(await applicationDbContext.ToListAsync());
+            .Include(t => t.Author)
+            .OrderByDescending(t => t.AddedDate)
+            .ThenByDescending(t => t.TextId)
+            .ToListAsync(cancellationToken);
+
+        return View(texts);
     }
 
     // GET: TEXTS/Details/5
-    public async Task<IActionResult> Details(int? id)
+    public async Task<IActionResult> Details(int? id, CancellationToken cancellationToken)
     {
-        if (id == null)
-        {
+        if (id is null || id <= 0)
             return NotFound();
-        }
 
-        var text = await _context.Texts
+        var text = await _context.Texts.AsNoTracking()
             .Include(t => t.Category)
             .Include(t => t.Author)
-            .FirstOrDefaultAsync(m => m.TextId == id);
-        if (text == null)
-        {
-            return NotFound();
-        }
+            .FirstOrDefaultAsync(t => t.TextId == id.Value, cancellationToken);
 
+        if (text is null || (!IsPublic(text) && !CanEdit(text)))
+            return NotFound();
+
+        ViewData["IsPublic"] = IsPublic(text);
         return View(text);
     }
 
     // GET: TEXTS/Create
+    [Authorize(Roles = "admin, author")]
     public IActionResult Create()
     {
         return View();
@@ -84,6 +69,7 @@ public class TextsController : Controller
     // POST: TEXTS/Create
     // To protect from overposting attacks, enable the specific properties you want to bind to.
     // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
+    [Authorize(Roles = "admin, author")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create([Bind("Title,Summary,Keywords,Content,Graphic,Active,AddedDate,CategoryId,UserId")] Text text)
@@ -98,6 +84,7 @@ public class TextsController : Controller
     }
 
     // GET: TEXTS/Edit/5
+    [Authorize(Roles = "admin, author")]
     public async Task<IActionResult> Edit(int? id)
     {
         if (id == null)
@@ -116,6 +103,7 @@ public class TextsController : Controller
     // POST: TEXTS/Edit/5
     // To protect from overposting attacks, enable the specific properties you want to bind to.
     // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
+    [Authorize(Roles = "admin, author")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(int? id, [Bind("TextId,Title,Summary,Keywords,Content,Graphic,Active,AddedDate,CategoryId,UserId")] Text text)
@@ -134,7 +122,7 @@ public class TextsController : Controller
             }
             catch (DbUpdateConcurrencyException)
             {
-                if (!TextExists(text.TextId))
+                if (!await TextExistsAsync(text.TextId))
                 {
                     return NotFound();
                 }
@@ -149,6 +137,7 @@ public class TextsController : Controller
     }
 
     // GET: TEXTS/Delete/5
+    [Authorize(Roles = "admin, author")]
     public async Task<IActionResult> Delete(int? id)
     {
         if (id == null)
@@ -157,6 +146,7 @@ public class TextsController : Controller
         }
 
         var text = await _context.Texts
+            .AsNoTracking()
             .Include(t => t.Category)
             .Include(t => t.Author)
             .FirstOrDefaultAsync(m => m.TextId == id);
@@ -169,6 +159,7 @@ public class TextsController : Controller
     }
 
     // POST: TEXTS/Delete/5
+    [Authorize(Roles = "admin, author")]
     [HttpPost, ActionName("Delete")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteConfirmed(int? id)
@@ -183,8 +174,32 @@ public class TextsController : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    private bool TextExists(int? id)
+    private async Task<bool> TextExistsAsync(int id)
     {
-        return _context.Texts.Any(e => e.TextId == id);
+        return await _context.Texts.AnyAsync(t => t.TextId == id);
+    }
+
+    // str. 81: teksty publiczne - aktywny tekst w aktywnej kategorii
+    private IQueryable<Text> PublicTexts() => _context.Texts.AsNoTracking()
+        .Where(t => t.Active && t.Category != null && t.Category.Active);
+
+    // str. 83: identyfikator zalogowanego użytkownika albo null
+    private string? CurrentUserId()
+    {
+        string? id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return string.IsNullOrWhiteSpace(id) ? null : id;
+    }
+
+    // str. 83: artykuł i jego kategoria są aktywne
+    private static bool IsPublic(Text text) =>
+        text.Active && text.Category?.Active == true;
+
+    // str. 83: administrator albo autor tego tekstu z rolą author
+    private bool CanEdit(Text text)
+    {
+        string? userId = CurrentUserId();
+        return User.Identity?.IsAuthenticated == true && userId is not null &&
+            (User.IsInRole("admin") || (User.IsInRole("author") &&
+            string.Equals(text.UserId, userId, StringComparison.Ordinal)));
     }
 }
